@@ -279,7 +279,8 @@
       if (!k.eigenes && k.row && k.row[r].ort) info.push((r === 'hin' ? 'Abholung: ' : 'Bringen: ') + k.row[r].ort.replace(/^Anderer Ort: /, ''));
       var li = [h('span', null, teile)];
       if (info.length) li.push(h('span', { 'class': 'meta', text: info.join(', ') }));
-      var anm = k.row ? k.row[r].anmerkung : '';
+      // Die Anmerkung des Fahrers steht schon oben auf der Karte. Beim eigenen Kind nicht wiederholen.
+      var anm = k.row && !k.eigenes ? k.row[r].anmerkung : '';
       if (anm) li.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + anm }));
       return h('li', null, li);
     });
