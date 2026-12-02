@@ -97,12 +97,19 @@
   .sb-kopf { padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--soft-line); }
   .sb-kopf h2 { margin: 0 0 2px; font-size: 1.2rem; }
   .sb-kopf p { margin: 0 0 8px; }
+  .sb-tasten { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .sb-tasten > button { min-height: 44px; }
   .sb-body { flex: 1; overflow-y: auto; padding: 4px 14px 24px; }
   .sb-body h3 { margin-top: 16px; }
   .sb-body .car { margin-top: 6px; }
   @media (min-width: 900px) { body.sb-offen main { margin: 0 476px 0 0; max-width: none; } }
   .bar { gap: 8px; align-items: center; margin: 12px 0; }
   .bar select { min-height: 44px; min-width: 0; flex: 1 1 130px; max-width: 240px; padding: 4px 10px; }
+  .seg { display: inline-flex; }
+  .seg button { min-height: 44px; padding: 4px 14px; border-radius: 0; margin: 0; }
+  .seg button:first-child { border-radius: 10px 0 0 10px; }
+  .seg button:last-child { border-radius: 0 10px 10px 0; margin-left: -2px; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
   .icons { display: flex; gap: 8px; margin-left: auto; }
   .ibtn { position: relative; width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .ibtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -163,8 +170,7 @@
   var app = document.getElementById('app');
   var rows = null, stand = null, busy = false, meldung = null;
   var darstellung = 'kind';   // 'kind' | 'auto'
-  var ansicht = 'beide';   // 'hin' | 'rueck' | 'beide'
-  var jahrgang = 'alle';
+  var strecke = 'hin';   // 'hin' | 'rueck': gilt für Tabelle, Sidebar und Autoansicht
   var zeigeAnm = false;   // Anmerkungen in den Autokarten nur auf Wunsch
 
   function h(tag, attrs, kids) {
@@ -271,27 +277,6 @@
     return autos;
   }
 
-  function jahrgaenge() {
-    var set = {};
-    rows.forEach(function (z) { if (z.jahrgang !== null && z.jahrgang !== undefined && z.jahrgang !== '') set[z.jahrgang] = true; });
-    return Object.keys(set).sort(function (a, b) { return a - b; });
-  }
-
-  function kindPasst(k) {
-    if (jahrgang !== 'alle') return !!(k.row && String(k.row.jahrgang) === jahrgang);
-    return true;
-  }
-
-  function autoPasst(a) {
-    if (jahrgang === 'alle') return true;
-    return a.kinder.some(kindPasst);
-  }
-
-  function zeilePasst(z) {
-    if (jahrgang !== 'alle' && String(z.jahrgang) !== jahrgang) return false;
-    return true;
-  }
-
   // ---------- Darstellung ----------
   var TITEL = { hin: 'Hinfahrt', rueck: 'Rückfahrt' };
 
@@ -341,13 +326,11 @@
   }
 
   // Anzahl der Anmerkungen in den Autokarten (Fahrer und Mitfahrende, ohne Wiederholung beim eigenen Kind).
-  function zaehleAnmerkungen() {
+  function zaehleAnmerkungen(r) {
     var n = 0;
-    ['hin', 'rueck'].forEach(function (r) {
-      autosFuer(r).forEach(function (a) {
-        if (a.s.anmerkung) n++;
-        a.kinder.forEach(function (k) { if (!k.eigenes && k.row && k.row[r].anmerkung) n++; });
-      });
+    autosFuer(r).forEach(function (a) {
+      if (a.s.anmerkung) n++;
+      a.kinder.forEach(function (k) { if (!k.eigenes && k.row && k.row[r].anmerkung) n++; });
     });
     return n;
   }
@@ -369,7 +352,7 @@
 
   function abschnitt(r) {
     var alle = autosFuer(r);
-    var autos = alle.filter(autoPasst);
+    var autos = alle;
     var kinderImAuto = alle.reduce(function (n, a) { return n + a.kinder.length; }, 0);
     var frei = alle.reduce(function (n, a) { return n + a.s.frei; }, 0);
     var ohne = rows.filter(function (z) { return z[r].art === 'suche'; });
@@ -387,24 +370,23 @@
       kachel(nichts.length, 'Noch nichts angegeben', nichts.length > 0)
     ]));
 
-    var gefiltert = jahrgang !== 'alle';
-    sec.appendChild(h('h3', { text: 'Fahrgemeinschaften' + (gefiltert ? ' (' + autos.length + ' von ' + alle.length + ')' : '') }));
+    sec.appendChild(h('h3', { text: 'Fahrgemeinschaften' }));
     if (!autos.length) sec.appendChild(h('p', { 'class': 'empty', text: 'Keine Fahrgemeinschaften gefunden.' }));
     else sec.appendChild(h('div', { 'class': 'cars' }, autos.map(function (a) { return autoKarte(a, r); })));
 
-    var ohneL = ohne.filter(zeilePasst);
+    var ohneL = ohne;
     if (ohneL.length) {
       sec.appendChild(h('h3', { text: 'Noch ohne Platz (' + ohneL.length + ')' }));
       sec.appendChild(einfacheTabelle(['Kind', 'Eltern', 'Jahrgang', r === 'hin' ? 'Abholung' : 'Bringen', 'Anmerkung'],
         ohneL.map(function (z) { return [z.name, z.eltern, String(z.jahrgang), z[r].ort, z[r].anmerkung]; })));
     }
-    var andersL = anders.filter(zeilePasst);
+    var andersL = anders;
     if (andersL.length) {
       sec.appendChild(h('h3', { text: 'Anders geregelt (' + andersL.length + ')' }));
       sec.appendChild(einfacheTabelle(['Kind', 'Eltern', 'Jahrgang', 'Anmerkung'],
         andersL.map(function (z) { return [z.name, z.eltern, String(z.jahrgang), z[r].anmerkung]; })));
     }
-    var nichtsL = nichts.filter(zeilePasst);
+    var nichtsL = nichts;
     if (nichtsL.length) {
       sec.appendChild(h('h3', { text: 'Noch nichts angegeben (' + nichtsL.length + ')' }));
       sec.appendChild(einfacheTabelle(['Kind', 'Eltern', 'Jahrgang'],
@@ -452,29 +434,34 @@
     return h('td', null, kids);
   }
 
-  function kinderKacheln() {
-    var hin = autosFuer('hin').length, rueck = autosFuer('rueck').length;
-    var sucheHin = rows.filter(function (z) { return z.hin.art === 'suche'; }).length;
-    var sucheRueck = rows.filter(function (z) { return z.rueck.art === 'suche'; }).length;
-    var nichts = rows.filter(function (z) { return z.hin.art === 'none' || z.rueck.art === 'none'; }).length;
+  function kinderKacheln(r) {
+    var autos = autosFuer(r);
+    var kinderImAuto = autos.reduce(function (n, a) { return n + a.kinder.length; }, 0);
+    var frei = autos.reduce(function (n, a) { return n + a.s.frei; }, 0);
+    var ohne = rows.filter(function (z) { return z[r].art === 'suche'; }).length;
+    var nichts = rows.filter(function (z) { return z[r].art === 'none'; }).length;
     return h('div', { 'class': 'tiles' }, [
-      kachel(rows.length, 'Kinder'),
-      kachel(hin, 'Autos Hinfahrt'),
-      kachel(rueck, 'Autos Rückfahrt'),
-      kachel(sucheHin, 'Hinfahrt: ohne Platz', sucheHin > 0),
-      kachel(sucheRueck, 'Rückfahrt: ohne Platz', sucheRueck > 0),
-      kachel(nichts, 'Strecke noch offen', nichts > 0)
+      kachel(autos.length, 'Autos'),
+      kachel(kinderImAuto, 'Kinder in Autos'),
+      kachel(frei, 'Freie Plätze'),
+      kachel(ohne, 'Ohne Platz', ohne > 0),
+      kachel(nichts, 'Noch nichts angegeben', nichts > 0)
     ]);
   }
 
+  function streckenTitel(r) {
+    return TITEL[r] + (r === 'hin' ? ': nach ' + ZIEL : ': von ' + ZIEL + ' zurück');
+  }
+
   function kinderAnsicht() {
+    var r = strecke;
     var sec = h('section', { 'aria-labelledby': 'h-kinder' });
-    sec.appendChild(h('h2', { id: 'h-kinder', text: 'Kinder' }));
-    sec.appendChild(h('p', { 'class': 'sub noprint', text: 'Tippe auf einen Namen oder auf eine Fahrt, um alle in diesem Auto zu sehen.' }));
-    sec.appendChild(kinderKacheln());
-    var liste = rows.filter(zeilePasst).slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
+    sec.appendChild(h('h2', { id: 'h-kinder', text: streckenTitel(r) }));
+    sec.appendChild(h('p', { 'class': 'sub noprint', text: 'Tippe auf einen Namen oder auf den Stand, um alle in diesem Auto zu sehen.' }));
+    sec.appendChild(kinderKacheln(r));
+    var liste = rows.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
     var tbody = h('tbody');
-    if (!liste.length) tbody.appendChild(h('tr', null, [h('td', { colspan: '3', 'class': 'empty', text: 'Keine Kinder gefunden.' })]));
+    if (!liste.length) tbody.appendChild(h('tr', null, [h('td', { colspan: '2', 'class': 'empty', text: 'Keine Kinder gefunden.' })]));
     liste.forEach(function (z) {
       tbody.appendChild(h('tr', null, [
         h('th', { scope: 'row' }, [
@@ -482,15 +469,14 @@
             'aria-label': 'Fahrgemeinschaft von ' + z.name + ' ansehen', onclick: function () { oeffneSidebar(z.id); }, text: z.name }),
           h('span', { 'class': 'detail', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') })
         ]),
-        kindZelle(z, 'hin'), kindZelle(z, 'rueck')
+        kindZelle(z, r)
       ]));
     });
     sec.appendChild(h('div', { 'class': 'scroll', style: 'margin-top:12px' }, [h('table', null, [
-      h('caption', { style: 'text-align:left;padding:10px 12px;font-weight:700', text: liste.length + ' von ' + rows.length + ' Kindern' }),
+      h('caption', { style: 'text-align:left;padding:10px 12px;font-weight:700', text: liste.length + ' Kinder' }),
       h('thead', null, [h('tr', null, [
         h('th', { scope: 'col', text: 'Kind' }),
-        h('th', { scope: 'col', text: 'Hinfahrt nach ' + ZIEL }),
-        h('th', { scope: 'col', text: 'Rückfahrt von ' + ZIEL })
+        h('th', { scope: 'col', text: TITEL[r] })
       ])]),
       tbody
     ])]));
@@ -512,11 +498,14 @@
     sbd.appendChild(h('div', { 'class': 'sb-kopf' }, [
       titel,
       h('p', { 'class': 'sub', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'sb-zu', onclick: schliesseSidebar, text: 'Schließen' })
+      h('div', { 'class': 'sb-tasten' }, [
+        streckenSchalter('sb-strecke-'),
+        h('button', { type: 'button', 'class': 'secondary', id: 'sb-zu', onclick: schliesseSidebar, text: 'Schließen' })
+      ])
     ]));
     var body = h('div', { 'class': 'sb-body' });
-    ['hin', 'rueck'].forEach(function (r) {
-      body.appendChild(h('h3', { text: TITEL[r] + (r === 'hin' ? ': nach ' + ZIEL : ': von ' + ZIEL + ' zurück') }));
+    [strecke].forEach(function (r) {
+      body.appendChild(h('h3', { text: streckenTitel(r) }));
       var a = autoVonKind(z, r);
       if (a) {
         body.appendChild(autoKarte(a, r, { hebe: z.id, anm: true, wechsel: oeffneSidebar }));
@@ -569,6 +558,21 @@
     return b;
   }
 
+  // Umschalter Hinfahrt/Rückfahrt. Gibt es zweimal: in der Leiste und in der Sidebar (auf dem Handy verdeckt sie die Leiste).
+  function streckenSchalter(idPrefix) {
+    return h('div', { 'class': 'seg', role: 'group', 'aria-label': 'Strecke' }, ['hin', 'rueck'].map(function (r) {
+      return h('button', { type: 'button', 'class': 'secondary', id: idPrefix + r, 'aria-pressed': strecke === r ? 'true' : 'false',
+        onclick: function () {
+          if (strecke === r) return;
+          strecke = r;
+          render();
+          var titel = renderSidebar();
+          var el = document.getElementById(idPrefix + r);
+          if (el) el.focus();
+        }, text: TITEL[r] });
+    }));
+  }
+
   function syncKindWahl() {
     var el = document.getElementById('kind-wahl');
     if (el) el.value = sbId || '';
@@ -587,30 +591,19 @@
     [['kind', 'Nach Kind'], ['auto', 'Nach Auto']].forEach(function (o) {
       selD.appendChild(h('option', { value: o[0], text: o[1], selected: darstellung === o[0] }));
     });
-    var selA = h('select', { id: 'ansicht', 'aria-label': 'Strecke', onchange: function (e) { ansicht = e.target.value; render(); } });
-    [['beide', 'Hin- und Rückfahrt'], ['hin', 'Nur Hinfahrt'], ['rueck', 'Nur Rückfahrt']].forEach(function (o) {
-      selA.appendChild(h('option', { value: o[0], text: o[1], selected: ansicht === o[0] }));
-    });
-    var selJ = h('select', { id: 'jahrgang', 'aria-label': 'Jahrgang', onchange: function (e) { jahrgang = e.target.value; render(); } });
-    selJ.appendChild(h('option', { value: 'alle', text: 'Alle Jahrgänge', selected: jahrgang === 'alle' }));
-    jahrgaenge().forEach(function (j) {
-      selJ.appendChild(h('option', { value: j, text: 'Jahrgang ' + j, selected: jahrgang === j }));
-    });
-
     var selK = h('select', { id: 'kind-wahl', 'aria-label': 'Kind wählen', onchange: function (e) {
       if (e.target.value) oeffneSidebar(e.target.value); else schliesseSidebar();
     } });
     selK.appendChild(h('option', { value: '', text: 'Kind wählen', selected: !sbId }));
-    rows.filter(zeilePasst).slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }).forEach(function (z) {
+    rows.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }).forEach(function (z) {
       selK.appendChild(h('option', { value: z.id, text: z.name, selected: sbId === z.id }));
     });
 
-    var nAnm = darstellung === 'auto' ? zaehleAnmerkungen() : 0;
+    var nAnm = darstellung === 'auto' ? zaehleAnmerkungen(strecke) : 0;
     app.appendChild(h('div', { 'class': 'bar' }, [
       selD,
-      darstellung === 'auto' ? selA : null,
-      selJ,
       selK,
+      streckenSchalter('strecke-'),
       h('div', { 'class': 'icons' }, [
         ibtn('aktualisieren', 'refresh', busy ? 'Einen Moment bitte' : 'Aktualisieren', laden, { disabled: busy }),
         darstellung !== 'auto' ? null : (function () {
@@ -628,8 +621,7 @@
     if (darstellung === 'kind') {
       app.appendChild(kinderAnsicht());
     } else {
-      if (ansicht === 'beide' || ansicht === 'hin') app.appendChild(abschnitt('hin'));
-      if (ansicht === 'beide' || ansicht === 'rueck') app.appendChild(abschnitt('rueck'));
+      app.appendChild(abschnitt(strecke));
     }
 
     if (fokus) {
