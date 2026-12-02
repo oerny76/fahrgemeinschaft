@@ -88,6 +88,12 @@
   .linkbtn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
   .linkbtn.plain { text-decoration: none; padding: 0; min-height: 0; }
   td .linkbtn { display: block; }
+  .kk h3 { margin: 0 0 2px; font-size: 1.1rem; line-height: 1.3; }
+  .kk .meta { margin: 0 0 6px; }
+  .kk .badge { margin-bottom: 6px; }
+  .kk .zeile { margin: 0 0 2px; overflow-wrap: anywhere; }
+  .kk .zeile .lbl { font-weight: 700; color: var(--muted); }
+  .kk .small { min-height: 40px; padding: 4px 12px; font-size: .9rem; margin-top: 8px; }
   .car li.self { background: #e8f1fb; border-radius: 8px; padding-left: 8px; padding-right: 8px; }
   dialog#sb { position: fixed; top: 0; right: 0; bottom: 0; left: auto; margin: 0; width: min(460px, 100vw);
     max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0;
@@ -439,47 +445,51 @@
     return { text: text, art: art, imAuto: !!a };
   }
 
-  function kindZelle(z, r) {
-    var k = kurzStatus(z, r);
-    var kids = [h('span', { 'class': 'badge b-' + k.art, text: k.text })];
-    if (k.imAuto) {
-      kids = [h('button', { type: 'button', 'class': 'linkbtn', 'aria-label': TITEL[r] + ' von ' + z.name + ': ' + k.text + '. Fahrgemeinschaft ansehen',
-        onclick: function () { oeffneSidebar(z.id); } }, [h('span', { 'class': 'badge b-' + k.art, text: k.text })])];
-    }
-    if (z[r].art === 'anders' && z[r].anmerkung) kids.push(h('span', { 'class': 'detail', text: z[r].anmerkung }));
-    return h('td', null, kids);
-  }
-
   function streckenTitel(r) {
     return TITEL[r] + (r === 'hin' ? ': nach ' + ZIEL : ': von ' + ZIEL + ' zurück');
+  }
+
+  function zeile(label, text) {
+    return h('p', { 'class': 'zeile' }, [h('span', { 'class': 'lbl', text: label + ': ' }), text]);
+  }
+
+  // Eine Kachel je Kind: wie und mit wem es auf dieser Strecke fährt.
+  function kindKachel(z, r) {
+    var s = z[r];
+    var k = kurzStatus(z, r);
+    var a = autoVonKind(z, r);
+    var teile = [
+      h('h3', null, [h('button', { type: 'button', 'class': 'linkbtn plain', id: 'kind-' + z.id,
+        'aria-label': 'Fahrgemeinschaft von ' + z.name + ' ansehen', onclick: function () { oeffneSidebar(z.id); }, text: z.name })]),
+      h('p', { 'class': 'meta', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') }),
+      h('span', { 'class': 'badge b-' + k.art, text: k.text })
+    ];
+    var abholText = function (txt) { return txt.replace(/^Anderer Ort: /, ''); };
+    if (a) {
+      var andere = a.kinder.filter(function (x) { return !(x.row && x.row.id === z.id); }).map(function (x) { return x.name; });
+      // Der Fahrer steht schon im Stand ("Mitfahrt bei ...").
+      if (s.art === 'gefunden' && s.ort) teile.push(zeile(r === 'hin' ? 'Abholung' : 'Bringen', abholText(s.ort)));
+      if (andere.length) teile.push(zeile('Mit im Auto', andere.join(', ')));
+      teile.push(zeile('Weg', wegText(r, a.s.orte || a.fahrer.wohnort)));
+      if (a.s.treffpunkt) teile.push(zeile('Treffpunkt', a.s.treffpunkt));
+    } else if (s.art === 'suche' && s.ort) {
+      teile.push(zeile(r === 'hin' ? 'Abholung' : 'Bringen', abholText(s.ort)));
+    }
+    if (s.anmerkung) teile.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + s.anmerkung }));
+    if (a) {
+      teile.push(h('button', { type: 'button', 'class': 'secondary small noprint', 'aria-label': 'Alle im Auto von ' + z.name + ' ansehen',
+        onclick: function () { oeffneSidebar(z.id); }, text: 'Alle im Auto' }));
+    }
+    return h('div', { 'class': 'car kk' }, teile);
   }
 
   function kinderAnsicht() {
     var r = strecke;
     var sec = h('section', { 'aria-labelledby': 'h-kinder' });
     sec.appendChild(h('h2', { id: 'h-kinder', text: streckenTitel(r) }));
-    sec.appendChild(h('p', { 'class': 'sub noprint', text: 'Tippe auf einen Namen oder auf den Stand, um alle in diesem Auto zu sehen.' }));
     var liste = rows.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
-    var tbody = h('tbody');
-    if (!liste.length) tbody.appendChild(h('tr', null, [h('td', { colspan: '2', 'class': 'empty', text: 'Keine Kinder gefunden.' })]));
-    liste.forEach(function (z) {
-      tbody.appendChild(h('tr', null, [
-        h('th', { scope: 'row' }, [
-          h('button', { type: 'button', 'class': 'linkbtn', id: 'kind-' + z.id,
-            'aria-label': 'Fahrgemeinschaft von ' + z.name + ' ansehen', onclick: function () { oeffneSidebar(z.id); }, text: z.name }),
-          h('span', { 'class': 'detail', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') })
-        ]),
-        kindZelle(z, r)
-      ]));
-    });
-    sec.appendChild(h('div', { 'class': 'scroll', style: 'margin-top:12px' }, [h('table', null, [
-      h('caption', { style: 'text-align:left;padding:10px 12px;font-weight:700', text: liste.length + ' Kinder' }),
-      h('thead', null, [h('tr', null, [
-        h('th', { scope: 'col', text: 'Kind' }),
-        h('th', { scope: 'col', text: TITEL[r] })
-      ])]),
-      tbody
-    ])]));
+    if (!liste.length) sec.appendChild(h('p', { 'class': 'empty', text: 'Keine Kinder gefunden.' }));
+    else sec.appendChild(h('div', { 'class': 'cars', style: 'margin-top:12px' }, liste.map(function (z) { return kindKachel(z, r); })));
     return sec;
   }
 
