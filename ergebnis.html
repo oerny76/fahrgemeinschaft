@@ -128,6 +128,7 @@
   var ansicht = 'beide';   // 'hin' | 'rueck' | 'beide'
   var jahrgang = 'alle';
   var suche = '';
+  var zeigeAnm = false;   // Anmerkungen in den Autokarten nur auf Wunsch
 
   function h(tag, attrs, kids) {
     var el = document.createElement(tag);
@@ -281,7 +282,7 @@
       if (info.length) li.push(h('span', { 'class': 'meta', text: info.join(', ') }));
       // Die Anmerkung des Fahrers steht schon oben auf der Karte. Beim eigenen Kind nicht wiederholen.
       var anm = k.row && !k.eigenes ? k.row[r].anmerkung : '';
-      if (anm) li.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + anm }));
+      if (anm && zeigeAnm) li.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + anm }));
       return h('li', null, li);
     });
     var n = a.kinder.length;
@@ -295,10 +296,22 @@
       s.treffpunkt ? h('span', { 'class': 'meta', text: 'Treffpunkt: ' + s.treffpunkt }) : null,
       platzInfo,
       h('span', { 'class': 'meta', text: n + (n === 1 ? ' Kind' : ' Kinder') + ' im Auto' }),
-      s.anmerkung ? h('span', { 'class': 'anm', text: 'Anmerkung: ' + s.anmerkung }) : null,
+      s.anmerkung && zeigeAnm ? h('span', { 'class': 'anm', text: 'Anmerkung: ' + s.anmerkung }) : null,
       h('ul', null, kids)
     ];
     return h('div', { 'class': 'car' }, kopf);
+  }
+
+  // Anzahl der Anmerkungen in den Autokarten (Fahrer und Mitfahrende, ohne Wiederholung beim eigenen Kind).
+  function zaehleAnmerkungen() {
+    var n = 0;
+    ['hin', 'rueck'].forEach(function (r) {
+      autosFuer(r).forEach(function (a) {
+        if (a.s.anmerkung) n++;
+        a.kinder.forEach(function (k) { if (!k.eigenes && k.row && k.row[r].anmerkung) n++; });
+      });
+    });
+    return n;
   }
 
   function kachel(zahl, text, warn) {
@@ -390,6 +403,9 @@
       h('span', { 'class': 'spacer' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'aktualisieren', disabled: busy,
         onclick: laden, text: busy ? 'Einen Moment bitte.' : 'Aktualisieren' }),
+      h('button', { type: 'button', 'class': 'secondary', id: 'anm-schalter', 'aria-pressed': zeigeAnm ? 'true' : 'false',
+        onclick: function () { zeigeAnm = !zeigeAnm; render(); },
+        text: (zeigeAnm ? 'Anmerkungen ausblenden' : 'Anmerkungen anzeigen') + ' (' + zaehleAnmerkungen() + ')' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'drucken', onclick: function () { window.print(); }, text: 'Drucken' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'export', onclick: exportieren, text: 'CSV exportieren' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'zur-admin', onclick: zurAdmin, text: 'Zur Übersicht' })
