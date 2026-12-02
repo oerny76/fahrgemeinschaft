@@ -108,3 +108,21 @@ Drucken und einen CSV-Export (eine Zeile pro Kind und Strecke).
   in Supabase eingespielt werden.
 - Noch ohne eigenen Zugang für Klassenleitungen. Wer die Seite öffnen darf, sieht alle Kinder.
   Später kann ein eigener Code mit eigener Funktion davor (z. B. nur Lesen, nur eine Klasse).
+
+## Zugang für Pädagogen (nur lesen)
+
+Pädagogen bekommen einen eigenen Code. Er zeigt nur `ergebnis.html`, nichts kann geändert werden, und die
+Admin-Seite bleibt verschlossen. Wird die Seite mit so einem Code geöffnet, fehlt der Zurück-Knopf zur Admin-Seite.
+
+1. Einmal in Supabase (SQL Editor) `sql/fg_paedagogen_ergebnis.sql` ausführen. Voraussetzung sind die früheren Dateien.
+2. Code erzeugen, mit Ablaufdatum (hier 10. Dezember 2026):
+
+       insert into fahrgemeinschaft.paedagogen_zugang (notiz, gueltig_bis)
+       values ('Pädagogen Theaterausflug', timestamptz '2026-12-10 00:00:00+01') returning token;
+
+3. Link weitergeben: `https://oerny76.github.io/fahrgemeinschaft/ergebnis.html#p=<TOKEN>`
+4. Code ungültig machen: `delete from fahrgemeinschaft.paedagogen_zugang where token = '<TOKEN>';`
+
+Die neue Funktion `fg_ergebnis` liefert nur, was die Ergebnis-Seite zeigt (Kind, Jahrgang, Wohnort, Eltern als Anzeigetext,
+Angaben je Strecke). Auch Admin-Codes funktionieren dort. Ob der Zurück-Knopf erscheint, bestimmt der Server über die Rolle
+des Codes, nicht der Link. Ohne die SQL-Datei läuft die Ergebnis-Seite für Admins unverändert weiter.
