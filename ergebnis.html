@@ -43,7 +43,7 @@
   .tile .lbl { color: var(--muted); }
   .tile.warn { background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn-text); }
   .tile.warn .lbl { color: var(--warn-text); }
-  .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 8px; }
+  .cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; margin-top: 8px; }
   .car { background: var(--card); border: 1px solid var(--soft-line); border-radius: 12px; padding: 12px 14px;
     break-inside: avoid; page-break-inside: avoid; }
   .car h4 { margin: 0 0 2px; font-size: 1.05rem; line-height: 1.3; }
@@ -58,8 +58,8 @@
     border: 1px solid var(--ok-line); background: var(--ok-bg); color: var(--ok-text); margin-left: 6px; }
   .anm { display: block; margin-top: 2px; padding-left: 8px; border-left: 3px solid var(--line); color: var(--muted); }
   .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--soft-line); border-radius: 12px; }
-  table { border-collapse: collapse; width: 100%; min-width: 560px; }
-  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--soft-line); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--soft-line); overflow-wrap: anywhere; }
   thead th { background: #e9eef3; }
   .msg { border-radius: 10px; padding: 12px 14px; margin: 12px 0; font-weight: 700; }
   .msg.err { background: var(--err-bg); color: var(--err-text); border: 2px solid var(--err-line); }
@@ -75,13 +75,14 @@
   .login .check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 14px; }
   .login .check input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
   .login button { width: 100%; min-height: 52px; }
-  .badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 700; border: 2px solid transparent; margin-bottom: 2px; }
+  .badge { display: inline-block; border-radius: 14px; padding: 2px 10px; font-weight: 700; border: 2px solid transparent; margin-bottom: 2px; }
   .b-none { background: var(--none-bg); color: var(--none-text); border-color: var(--line); }
   .b-selbst, .b-gefunden { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-line); }
   .b-suche { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-line); }
   .b-anders { background: #e8f1fb; color: #0a3d75; border-color: var(--accent); }
   .detail { display: block; color: var(--muted); }
   tbody th { font-weight: 700; }
+  tbody th .detail { font-weight: 400; }
   .linkbtn { background: none; border: 0; padding: 6px 0; min-height: 44px; font: inherit; font-weight: 700;
     color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; border-radius: 4px; }
   .linkbtn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
@@ -116,6 +117,16 @@
   .ibtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
   .ibtn .cnt { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
     background: var(--text); color: #fff; font-size: .75rem; line-height: 20px; text-align: center; }
+  /* Schmale Geräte: Zeilen der Listen untereinander statt nebeneinander, damit nichts seitlich scrollt. */
+  @media (max-width: 640px) {
+    th, td { padding: 8px; }
+    table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    table.stack, table.stack tbody, table.stack tr, table.stack th, table.stack td { display: block; }
+    table.stack tr { border-top: 1px solid var(--soft-line); padding: 6px 0; }
+    table.stack th, table.stack td { border-top: 0; padding: 2px 8px; }
+    table.stack td:empty { display: none; }
+    table.stack td[data-label]::before { content: attr(data-label) ': '; font-weight: 700; color: var(--muted); }
+  }
   @media print {
     dialog#sb { display: none !important; }
     body.sb-offen main { margin: 0 auto; }
@@ -345,10 +356,12 @@
   }
 
   function einfacheTabelle(kopf, zeilen) {
-    return h('div', { 'class': 'scroll' }, [h('table', null, [
+    return h('div', { 'class': 'scroll' }, [h('table', { 'class': 'stack' }, [
       h('thead', null, [h('tr', null, kopf.map(function (c) { return h('th', { scope: 'col', text: c }); }))]),
       h('tbody', null, zeilen.map(function (r) {
-        return h('tr', null, r.map(function (c, i) { return i === 0 ? h('th', { scope: 'row', text: c }) : h('td', { text: c }); }));
+        return h('tr', null, r.map(function (c, i) {
+          return i === 0 ? h('th', { scope: 'row', text: c }) : h('td', { 'data-label': kopf[i], text: c });
+        }));
       }))
     ])]);
   }
@@ -437,21 +450,6 @@
     return h('td', null, kids);
   }
 
-  function kinderKacheln(r) {
-    var autos = autosFuer(r);
-    var kinderImAuto = autos.reduce(function (n, a) { return n + a.kinder.length; }, 0);
-    var frei = autos.reduce(function (n, a) { return n + a.s.frei; }, 0);
-    var ohne = rows.filter(function (z) { return z[r].art === 'suche'; }).length;
-    var nichts = rows.filter(function (z) { return z[r].art === 'none'; }).length;
-    return h('div', { 'class': 'tiles' }, [
-      kachel(autos.length, 'Autos'),
-      kachel(kinderImAuto, 'Kinder in Autos'),
-      kachel(frei, 'Freie Plätze'),
-      kachel(ohne, 'Ohne Platz', ohne > 0),
-      kachel(nichts, 'Noch nichts angegeben', nichts > 0)
-    ]);
-  }
-
   function streckenTitel(r) {
     return TITEL[r] + (r === 'hin' ? ': nach ' + ZIEL : ': von ' + ZIEL + ' zurück');
   }
@@ -461,7 +459,6 @@
     var sec = h('section', { 'aria-labelledby': 'h-kinder' });
     sec.appendChild(h('h2', { id: 'h-kinder', text: streckenTitel(r) }));
     sec.appendChild(h('p', { 'class': 'sub noprint', text: 'Tippe auf einen Namen oder auf den Stand, um alle in diesem Auto zu sehen.' }));
-    sec.appendChild(kinderKacheln(r));
     var liste = rows.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
     var tbody = h('tbody');
     if (!liste.length) tbody.appendChild(h('tr', null, [h('td', { colspan: '2', 'class': 'empty', text: 'Keine Kinder gefunden.' })]));
