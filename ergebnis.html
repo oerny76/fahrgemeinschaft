@@ -170,7 +170,10 @@
   var app = document.getElementById('app');
   var rows = null, stand = null, busy = false, meldung = null;
   var darstellung = 'kind';   // 'kind' | 'auto'
-  var strecke = 'hin';   // 'hin' | 'rueck': gilt für Tabelle, Sidebar und Autoansicht
+  // 'hin' | 'rueck': gilt für Tabelle, Sidebar und Autoansicht.
+  // Beim Laden ist es die Hinfahrt. Ab dem Ausflugstag, 3. Dezember 2026, 9 Uhr (Berlin, MEZ = UTC+1) die Rückfahrt.
+  var UMSCHALTZEIT = new Date('2026-12-03T09:00:00+01:00').getTime();
+  var strecke = Date.now() >= UMSCHALTZEIT ? 'rueck' : 'hin';
   var zeigeAnm = false;   // Anmerkungen in den Autokarten nur auf Wunsch
 
   function h(tag, attrs, kids) {
