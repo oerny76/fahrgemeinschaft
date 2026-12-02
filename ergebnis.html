@@ -101,6 +101,14 @@
   .sb-body h3 { margin-top: 16px; }
   .sb-body .car { margin-top: 6px; }
   @media (min-width: 900px) { body.sb-offen main { margin: 0 476px 0 0; max-width: none; } }
+  .bar { gap: 8px; align-items: center; margin: 12px 0; }
+  .bar select { min-height: 44px; min-width: 0; flex: 1 1 130px; max-width: 240px; padding: 4px 10px; }
+  .icons { display: flex; gap: 8px; margin-left: auto; }
+  .ibtn { position: relative; width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .ibtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ibtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .ibtn .cnt { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+    background: var(--text); color: #fff; font-size: .75rem; line-height: 20px; text-align: center; }
   @media print {
     dialog#sb { display: none !important; }
     body.sb-offen main { margin: 0 auto; }
@@ -157,7 +165,6 @@
   var darstellung = 'kind';   // 'kind' | 'auto'
   var ansicht = 'beide';   // 'hin' | 'rueck' | 'beide'
   var jahrgang = 'alle';
-  var suche = '';
   var zeigeAnm = false;   // Anmerkungen in den Autokarten nur auf Wunsch
 
   function h(tag, attrs, kids) {
@@ -271,22 +278,17 @@
   }
 
   function kindPasst(k) {
-    if (suche) {
-      var t = (k.name + ' ' + (k.eltern || '')).toLowerCase();
-      if (t.indexOf(suche.toLowerCase()) === -1) return false;
-    }
     if (jahrgang !== 'alle') return !!(k.row && String(k.row.jahrgang) === jahrgang);
     return true;
   }
 
   function autoPasst(a) {
-    if (suche === '' && jahrgang === 'alle') return true;
+    if (jahrgang === 'alle') return true;
     return a.kinder.some(kindPasst);
   }
 
   function zeilePasst(z) {
     if (jahrgang !== 'alle' && String(z.jahrgang) !== jahrgang) return false;
-    if (suche && (z.name + ' ' + z.eltern).toLowerCase().indexOf(suche.toLowerCase()) === -1) return false;
     return true;
   }
 
@@ -385,7 +387,7 @@
       kachel(nichts.length, 'Noch nichts angegeben', nichts.length > 0)
     ]));
 
-    var gefiltert = suche !== '' || jahrgang !== 'alle';
+    var gefiltert = jahrgang !== 'alle';
     sec.appendChild(h('h3', { text: 'Fahrgemeinschaften' + (gefiltert ? ' (' + autos.length + ' von ' + alle.length + ')' : '') }));
     if (!autos.length) sec.appendChild(h('p', { 'class': 'empty', text: 'Keine Fahrgemeinschaften gefunden.' }));
     else sec.appendChild(h('div', { 'class': 'cars' }, autos.map(function (a) { return autoKarte(a, r); })));
@@ -499,7 +501,7 @@
   var sbd = document.getElementById('sb');
   var sbId = null;
   var breit = window.matchMedia('(min-width: 900px)');
-  sbd.addEventListener('close', function () { document.body.classList.remove('sb-offen'); if (!sbd.open) sbId = null; });
+  sbd.addEventListener('close', function () { document.body.classList.remove('sb-offen'); if (!sbd.open) { sbId = null; syncKindWahl(); } });
 
   function renderSidebar() {
     if (!sbId || !rows) return;
@@ -535,6 +537,7 @@
     var titel = renderSidebar();
     if (!sbd.open) { if (breit.matches) sbd.show(); else sbd.showModal(); }
     document.body.classList.add('sb-offen');
+    syncKindWahl();
     if (titel) titel.focus();
     var b = sbd.querySelector('.sb-body'); if (b) b.scrollTop = 0;
   }
@@ -544,8 +547,31 @@
     sbId = null;
     if (sbd.open) sbd.close();
     document.body.classList.remove('sb-offen');
+    syncKindWahl();
     var el = id && document.getElementById('kind-' + id);
     if (el) el.focus();
+  }
+
+  // Feste Symbole (kein Fremdtext), daher ist innerHTML hier unbedenklich.
+  var ICONS = {
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    print: '<path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    csv: '<path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/>',
+    back: '<path d="M10 6l-6 6 6 6"/><path d="M4 12h16"/>',
+    notes: '<path d="M4 5h16v11H9l-5 4z"/>'
+  };
+
+  function ibtn(id, icon, label, onclick, extra) {
+    var b = h('button', Object.assign({ type: 'button', 'class': 'secondary ibtn', id: id, title: label, 'aria-label': label, onclick: onclick }, extra || {}));
+    var span = document.createElement('span');
+    span.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICONS[icon] + '</svg>';
+    b.appendChild(span.firstChild);
+    return b;
+  }
+
+  function syncKindWahl() {
+    var el = document.getElementById('kind-wahl');
+    if (el) el.value = sbId || '';
   }
 
   function render() {
@@ -557,36 +583,46 @@
     app.appendChild(h('p', { 'class': 'sub', text: 'Theaterausflug am 3. Dezember 2026 nach ' + ZIEL + '. Stand: ' + fmtZeit(stand) + ' Uhr.' }));
     if (meldung) app.appendChild(h('div', { 'class': 'msg ' + meldung.type, role: meldung.type === 'err' ? 'alert' : 'status', text: meldung.text }));
 
-    var selD = h('select', { id: 'darstellung', onchange: function (e) { darstellung = e.target.value; schliesseSidebar(); render(); } });
+    var selD = h('select', { id: 'darstellung', 'aria-label': 'Ansicht', onchange: function (e) { darstellung = e.target.value; schliesseSidebar(); render(); } });
     [['kind', 'Nach Kind'], ['auto', 'Nach Auto']].forEach(function (o) {
       selD.appendChild(h('option', { value: o[0], text: o[1], selected: darstellung === o[0] }));
     });
-    var selA = h('select', { id: 'ansicht', onchange: function (e) { ansicht = e.target.value; render(); } });
+    var selA = h('select', { id: 'ansicht', 'aria-label': 'Strecke', onchange: function (e) { ansicht = e.target.value; render(); } });
     [['beide', 'Hin- und Rückfahrt'], ['hin', 'Nur Hinfahrt'], ['rueck', 'Nur Rückfahrt']].forEach(function (o) {
       selA.appendChild(h('option', { value: o[0], text: o[1], selected: ansicht === o[0] }));
     });
-    var selJ = h('select', { id: 'jahrgang', onchange: function (e) { jahrgang = e.target.value; render(); } });
+    var selJ = h('select', { id: 'jahrgang', 'aria-label': 'Jahrgang', onchange: function (e) { jahrgang = e.target.value; render(); } });
     selJ.appendChild(h('option', { value: 'alle', text: 'Alle Jahrgänge', selected: jahrgang === 'alle' }));
     jahrgaenge().forEach(function (j) {
       selJ.appendChild(h('option', { value: j, text: 'Jahrgang ' + j, selected: jahrgang === j }));
     });
 
+    var selK = h('select', { id: 'kind-wahl', 'aria-label': 'Kind wählen', onchange: function (e) {
+      if (e.target.value) oeffneSidebar(e.target.value); else schliesseSidebar();
+    } });
+    selK.appendChild(h('option', { value: '', text: 'Kind wählen', selected: !sbId }));
+    rows.filter(zeilePasst).slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }).forEach(function (z) {
+      selK.appendChild(h('option', { value: z.id, text: z.name, selected: sbId === z.id }));
+    });
+
+    var nAnm = darstellung === 'auto' ? zaehleAnmerkungen() : 0;
     app.appendChild(h('div', { 'class': 'bar' }, [
-      h('div', null, [h('label', { 'for': 'darstellung', text: 'Ansicht' }), selD]),
-      darstellung === 'auto' ? h('div', null, [h('label', { 'for': 'ansicht', text: 'Strecke' }), selA]) : null,
-      h('div', null, [h('label', { 'for': 'jahrgang', text: 'Jahrgang' }), selJ]),
-      h('div', null, [h('label', { 'for': 'suche', text: 'Name suchen' }),
-        h('input', { type: 'search', id: 'suche', value: suche, autocomplete: 'off',
-          oninput: function (e) { suche = e.target.value; render(); } })]),
-      h('span', { 'class': 'spacer' }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'aktualisieren', disabled: busy,
-        onclick: laden, text: busy ? 'Einen Moment bitte.' : 'Aktualisieren' }),
-      darstellung !== 'auto' ? null : h('button', { type: 'button', 'class': 'secondary', id: 'anm-schalter', 'aria-pressed': zeigeAnm ? 'true' : 'false',
-        onclick: function () { zeigeAnm = !zeigeAnm; render(); },
-        text: (zeigeAnm ? 'Anmerkungen ausblenden' : 'Anmerkungen anzeigen') + ' (' + zaehleAnmerkungen() + ')' }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'drucken', onclick: function () { window.print(); }, text: 'Drucken' }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'export', onclick: exportieren, text: 'CSV exportieren' }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'zur-admin', onclick: zurAdmin, text: 'Zur Übersicht' })
+      selD,
+      darstellung === 'auto' ? selA : null,
+      selJ,
+      selK,
+      h('div', { 'class': 'icons' }, [
+        ibtn('aktualisieren', 'refresh', busy ? 'Einen Moment bitte' : 'Aktualisieren', laden, { disabled: busy }),
+        darstellung !== 'auto' ? null : (function () {
+          var b = ibtn('anm-schalter', 'notes', (zeigeAnm ? 'Anmerkungen ausblenden' : 'Anmerkungen anzeigen') + ' (' + nAnm + ')',
+            function () { zeigeAnm = !zeigeAnm; render(); }, { 'aria-pressed': zeigeAnm ? 'true' : 'false' });
+          b.appendChild(h('span', { 'class': 'cnt', 'aria-hidden': 'true', text: String(nAnm) }));
+          return b;
+        })(),
+        ibtn('drucken', 'print', 'Drucken', function () { window.print(); }),
+        ibtn('export', 'csv', 'Als CSV exportieren', exportieren),
+        ibtn('zur-admin', 'back', 'Zurück zur Übersicht', zurAdmin)
+      ])
     ]));
 
     if (darstellung === 'kind') {
@@ -598,10 +634,7 @@
 
     if (fokus) {
       var el = document.getElementById(fokus);
-      if (el) {
-        el.focus();
-        if (fokus === 'suche' && el.setSelectionRange) { var n = el.value.length; el.setSelectionRange(n, n); }
-      }
+      if (el) el.focus();
     }
   }
 
