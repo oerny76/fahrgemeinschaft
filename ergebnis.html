@@ -75,7 +75,35 @@
   .login .check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 14px; }
   .login .check input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
   .login button { width: 100%; min-height: 52px; }
+  .badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 700; border: 2px solid transparent; margin-bottom: 2px; }
+  .b-none { background: var(--none-bg); color: var(--none-text); border-color: var(--line); }
+  .b-selbst, .b-gefunden { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-line); }
+  .b-suche { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-line); }
+  .b-anders { background: #e8f1fb; color: #0a3d75; border-color: var(--accent); }
+  .detail { display: block; color: var(--muted); }
+  tbody th { font-weight: 700; }
+  .linkbtn { background: none; border: 0; padding: 6px 0; min-height: 44px; font: inherit; font-weight: 700;
+    color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; border-radius: 4px; }
+  .linkbtn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .linkbtn.plain { text-decoration: none; padding: 0; min-height: 0; }
+  td .linkbtn { display: block; }
+  .car li.self { background: #e8f1fb; border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+  dialog#sb { position: fixed; top: 0; right: 0; bottom: 0; left: auto; margin: 0; width: min(460px, 100vw);
+    max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0;
+    border-left: 1px solid var(--line); padding: 0; color: var(--text); background: var(--bg); overflow: hidden; }
+  dialog#sb:not([open]) { display: none; }
+  dialog#sb[open] { display: flex; flex-direction: column; }
+  dialog#sb::backdrop { background: rgba(0, 0, 0, .45); }
+  .sb-kopf { padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--soft-line); }
+  .sb-kopf h2 { margin: 0 0 2px; font-size: 1.2rem; }
+  .sb-kopf p { margin: 0 0 8px; }
+  .sb-body { flex: 1; overflow-y: auto; padding: 4px 14px 24px; }
+  .sb-body h3 { margin-top: 16px; }
+  .sb-body .car { margin-top: 6px; }
+  @media (min-width: 900px) { body.sb-offen main { margin: 0 476px 0 0; max-width: none; } }
   @media print {
+    dialog#sb { display: none !important; }
+    body.sb-offen main { margin: 0 auto; }
     body { background: #fff; font-size: 11pt; }
     .bar, .noprint, .msg { display: none !important; }
     main { padding: 0; max-width: none; }
@@ -87,6 +115,7 @@
 </head>
 <body>
 <main id="app" aria-live="polite"><p class="center">Einen Moment bitte.</p></main>
+<dialog id="sb" aria-labelledby="sb-titel"></dialog>
 
 <script>
 (function () {
@@ -125,6 +154,7 @@
 
   var app = document.getElementById('app');
   var rows = null, stand = null, busy = false, meldung = null;
+  var darstellung = 'kind';   // 'kind' | 'auto'
   var ansicht = 'beide';   // 'hin' | 'rueck' | 'beide'
   var jahrgang = 'alle';
   var suche = '';
@@ -269,10 +299,16 @@
     return r === 'hin' ? o + ' nach ' + ZIEL : ZIEL + ' nach ' + o;
   }
 
-  function autoKarte(a, r) {
+  // opt: { hebe: Kennung des hervorgehobenen Kindes, anm: Anmerkungen immer zeigen, wechsel: Funktion(kindId) }
+  function autoKarte(a, r, opt) {
+    opt = opt || {};
+    var zeigeA = opt.anm || zeigeAnm;
     var s = a.s;
     var kids = a.kinder.map(function (k) {
-      var teile = [h('span', { 'class': 'nm', text: k.name })];
+      var teile = [(opt.wechsel && k.row && !(opt.hebe && k.row.id === opt.hebe))
+        ? h('button', { type: 'button', 'class': 'linkbtn plain', 'aria-label': 'Fahrgemeinschaft von ' + k.name + ' ansehen',
+            onclick: function () { opt.wechsel(k.row.id); }, text: k.name })
+        : h('span', { 'class': 'nm', text: k.name })];
       if (k.eigenes) teile.push(h('span', { 'class': 'tag', text: 'Kind des Fahrers' }));
       var info = [];
       if (k.eltern) info.push('Eltern: ' + k.eltern);
@@ -282,8 +318,8 @@
       if (info.length) li.push(h('span', { 'class': 'meta', text: info.join(', ') }));
       // Die Anmerkung des Fahrers steht schon oben auf der Karte. Beim eigenen Kind nicht wiederholen.
       var anm = k.row && !k.eigenes ? k.row[r].anmerkung : '';
-      if (anm && zeigeAnm) li.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + anm }));
-      return h('li', null, li);
+      if (anm && zeigeA) li.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + anm }));
+      return h('li', { 'class': (opt.hebe && k.row && k.row.id === opt.hebe) ? 'self' : null }, li);
     });
     var n = a.kinder.length;
     var platzInfo;
@@ -296,7 +332,7 @@
       s.treffpunkt ? h('span', { 'class': 'meta', text: 'Treffpunkt: ' + s.treffpunkt }) : null,
       platzInfo,
       h('span', { 'class': 'meta', text: n + (n === 1 ? ' Kind' : ' Kinder') + ' im Auto' }),
-      s.anmerkung && zeigeAnm ? h('span', { 'class': 'anm', text: 'Anmerkung: ' + s.anmerkung }) : null,
+      s.anmerkung && zeigeA ? h('span', { 'class': 'anm', text: 'Anmerkung: ' + s.anmerkung }) : null,
       h('ul', null, kids)
     ];
     return h('div', { 'class': 'car' }, kopf);
@@ -375,6 +411,143 @@
     return sec;
   }
 
+  // ---------- Ansicht nach Kind ----------
+  // Das Auto, in dem das Kind auf dieser Strecke sitzt (als Fahrer-Kind oder Mitfahrer), sonst null.
+  function autoVonKind(z, r) {
+    var s = z[r];
+    if (s.art !== 'selbst' && s.art !== 'gefunden') return null;
+    var fahrerId = s.art === 'selbst' ? z.id : s.fahrerId;
+    var autos = autosFuer(r);
+    for (var i = 0; i < autos.length; i++) {
+      if (autos[i].fahrer.id === fahrerId) return autos[i];
+    }
+    return null;
+  }
+
+  function kurzStatus(z, r) {
+    var s = z[r];
+    var a = autoVonKind(z, r);
+    var text, art = s.art;
+    if (s.art === 'selbst') {
+      var n = a ? a.kinder.length : 1;
+      text = 'Fährt selbst' + (n > 1 ? ', ' + n + ' Kinder im Auto' : '');
+    } else if (s.art === 'gefunden') {
+      text = 'Mitfahrt bei ' + (a ? elternText(a.fahrer) : 'einem Fahrer');
+    } else if (s.art === 'suche') text = 'Sucht noch einen Platz';
+    else if (s.art === 'anders') text = 'Anders geregelt';
+    else text = 'Noch nichts angegeben';
+    return { text: text, art: art, imAuto: !!a };
+  }
+
+  function kindZelle(z, r) {
+    var k = kurzStatus(z, r);
+    var kids = [h('span', { 'class': 'badge b-' + k.art, text: k.text })];
+    if (k.imAuto) {
+      kids = [h('button', { type: 'button', 'class': 'linkbtn', 'aria-label': TITEL[r] + ' von ' + z.name + ': ' + k.text + '. Fahrgemeinschaft ansehen',
+        onclick: function () { oeffneSidebar(z.id); } }, [h('span', { 'class': 'badge b-' + k.art, text: k.text })])];
+    }
+    if (z[r].art === 'anders' && z[r].anmerkung) kids.push(h('span', { 'class': 'detail', text: z[r].anmerkung }));
+    return h('td', null, kids);
+  }
+
+  function kinderKacheln() {
+    var hin = autosFuer('hin').length, rueck = autosFuer('rueck').length;
+    var sucheHin = rows.filter(function (z) { return z.hin.art === 'suche'; }).length;
+    var sucheRueck = rows.filter(function (z) { return z.rueck.art === 'suche'; }).length;
+    var nichts = rows.filter(function (z) { return z.hin.art === 'none' || z.rueck.art === 'none'; }).length;
+    return h('div', { 'class': 'tiles' }, [
+      kachel(rows.length, 'Kinder'),
+      kachel(hin, 'Autos Hinfahrt'),
+      kachel(rueck, 'Autos Rückfahrt'),
+      kachel(sucheHin, 'Hinfahrt: ohne Platz', sucheHin > 0),
+      kachel(sucheRueck, 'Rückfahrt: ohne Platz', sucheRueck > 0),
+      kachel(nichts, 'Strecke noch offen', nichts > 0)
+    ]);
+  }
+
+  function kinderAnsicht() {
+    var sec = h('section', { 'aria-labelledby': 'h-kinder' });
+    sec.appendChild(h('h2', { id: 'h-kinder', text: 'Kinder' }));
+    sec.appendChild(h('p', { 'class': 'sub noprint', text: 'Tippe auf einen Namen oder auf eine Fahrt, um alle in diesem Auto zu sehen.' }));
+    sec.appendChild(kinderKacheln());
+    var liste = rows.filter(zeilePasst).slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
+    var tbody = h('tbody');
+    if (!liste.length) tbody.appendChild(h('tr', null, [h('td', { colspan: '3', 'class': 'empty', text: 'Keine Kinder gefunden.' })]));
+    liste.forEach(function (z) {
+      tbody.appendChild(h('tr', null, [
+        h('th', { scope: 'row' }, [
+          h('button', { type: 'button', 'class': 'linkbtn', id: 'kind-' + z.id,
+            'aria-label': 'Fahrgemeinschaft von ' + z.name + ' ansehen', onclick: function () { oeffneSidebar(z.id); }, text: z.name }),
+          h('span', { 'class': 'detail', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') })
+        ]),
+        kindZelle(z, 'hin'), kindZelle(z, 'rueck')
+      ]));
+    });
+    sec.appendChild(h('div', { 'class': 'scroll', style: 'margin-top:12px' }, [h('table', null, [
+      h('caption', { style: 'text-align:left;padding:10px 12px;font-weight:700', text: liste.length + ' von ' + rows.length + ' Kindern' }),
+      h('thead', null, [h('tr', null, [
+        h('th', { scope: 'col', text: 'Kind' }),
+        h('th', { scope: 'col', text: 'Hinfahrt nach ' + ZIEL }),
+        h('th', { scope: 'col', text: 'Rückfahrt von ' + ZIEL })
+      ])]),
+      tbody
+    ])]));
+    return sec;
+  }
+
+  // ---------- Sidebar: Fahrgemeinschaft eines Kindes ----------
+  var sbd = document.getElementById('sb');
+  var sbId = null;
+  var breit = window.matchMedia('(min-width: 900px)');
+  sbd.addEventListener('close', function () { document.body.classList.remove('sb-offen'); if (!sbd.open) sbId = null; });
+
+  function renderSidebar() {
+    if (!sbId || !rows) return;
+    var z = findRow(sbId);
+    if (!z) { schliesseSidebar(); return; }
+    sbd.textContent = '';
+    var titel = h('h2', { id: 'sb-titel', tabindex: '-1', text: z.name });
+    sbd.appendChild(h('div', { 'class': 'sb-kopf' }, [
+      titel,
+      h('p', { 'class': 'sub', text: 'Jahrgang ' + z.jahrgang + (z.eltern ? ', Eltern: ' + z.eltern : '') }),
+      h('button', { type: 'button', 'class': 'secondary', id: 'sb-zu', onclick: schliesseSidebar, text: 'Schließen' })
+    ]));
+    var body = h('div', { 'class': 'sb-body' });
+    ['hin', 'rueck'].forEach(function (r) {
+      body.appendChild(h('h3', { text: TITEL[r] + (r === 'hin' ? ': nach ' + ZIEL : ': von ' + ZIEL + ' zurück') }));
+      var a = autoVonKind(z, r);
+      if (a) {
+        body.appendChild(autoKarte(a, r, { hebe: z.id, anm: true, wechsel: oeffneSidebar }));
+      } else {
+        var k = kurzStatus(z, r);
+        var teile = [h('span', { 'class': 'badge b-' + k.art, text: k.text })];
+        if (z[r].art === 'suche' && z[r].ort) teile.push(h('span', { 'class': 'detail', text: (r === 'hin' ? 'Abholung: ' : 'Bringen: ') + z[r].ort.replace(/^Anderer Ort: /, '') }));
+        if (z[r].anmerkung) teile.push(h('span', { 'class': 'anm', text: 'Anmerkung: ' + z[r].anmerkung }));
+        body.appendChild(h('div', { 'class': 'car' }, teile));
+      }
+    });
+    sbd.appendChild(body);
+    return titel;
+  }
+
+  function oeffneSidebar(id) {
+    sbId = id;
+    var titel = renderSidebar();
+    if (!sbd.open) { if (breit.matches) sbd.show(); else sbd.showModal(); }
+    document.body.classList.add('sb-offen');
+    if (titel) titel.focus();
+    var b = sbd.querySelector('.sb-body'); if (b) b.scrollTop = 0;
+  }
+
+  function schliesseSidebar() {
+    var id = sbId;
+    sbId = null;
+    if (sbd.open) sbd.close();
+    document.body.classList.remove('sb-offen');
+    var el = id && document.getElementById('kind-' + id);
+    if (el) el.focus();
+  }
+
   function render() {
     var fokus = document.activeElement && document.activeElement.id;
     app.textContent = '';
@@ -384,6 +557,10 @@
     app.appendChild(h('p', { 'class': 'sub', text: 'Theaterausflug am 3. Dezember 2026 nach ' + ZIEL + '. Stand: ' + fmtZeit(stand) + ' Uhr.' }));
     if (meldung) app.appendChild(h('div', { 'class': 'msg ' + meldung.type, role: meldung.type === 'err' ? 'alert' : 'status', text: meldung.text }));
 
+    var selD = h('select', { id: 'darstellung', onchange: function (e) { darstellung = e.target.value; schliesseSidebar(); render(); } });
+    [['kind', 'Nach Kind'], ['auto', 'Nach Auto']].forEach(function (o) {
+      selD.appendChild(h('option', { value: o[0], text: o[1], selected: darstellung === o[0] }));
+    });
     var selA = h('select', { id: 'ansicht', onchange: function (e) { ansicht = e.target.value; render(); } });
     [['beide', 'Hin- und Rückfahrt'], ['hin', 'Nur Hinfahrt'], ['rueck', 'Nur Rückfahrt']].forEach(function (o) {
       selA.appendChild(h('option', { value: o[0], text: o[1], selected: ansicht === o[0] }));
@@ -395,7 +572,8 @@
     });
 
     app.appendChild(h('div', { 'class': 'bar' }, [
-      h('div', null, [h('label', { 'for': 'ansicht', text: 'Anzeigen' }), selA]),
+      h('div', null, [h('label', { 'for': 'darstellung', text: 'Ansicht' }), selD]),
+      darstellung === 'auto' ? h('div', null, [h('label', { 'for': 'ansicht', text: 'Strecke' }), selA]) : null,
       h('div', null, [h('label', { 'for': 'jahrgang', text: 'Jahrgang' }), selJ]),
       h('div', null, [h('label', { 'for': 'suche', text: 'Name suchen' }),
         h('input', { type: 'search', id: 'suche', value: suche, autocomplete: 'off',
@@ -403,7 +581,7 @@
       h('span', { 'class': 'spacer' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'aktualisieren', disabled: busy,
         onclick: laden, text: busy ? 'Einen Moment bitte.' : 'Aktualisieren' }),
-      h('button', { type: 'button', 'class': 'secondary', id: 'anm-schalter', 'aria-pressed': zeigeAnm ? 'true' : 'false',
+      darstellung !== 'auto' ? null : h('button', { type: 'button', 'class': 'secondary', id: 'anm-schalter', 'aria-pressed': zeigeAnm ? 'true' : 'false',
         onclick: function () { zeigeAnm = !zeigeAnm; render(); },
         text: (zeigeAnm ? 'Anmerkungen ausblenden' : 'Anmerkungen anzeigen') + ' (' + zaehleAnmerkungen() + ')' }),
       h('button', { type: 'button', 'class': 'secondary', id: 'drucken', onclick: function () { window.print(); }, text: 'Drucken' }),
@@ -411,8 +589,12 @@
       h('button', { type: 'button', 'class': 'secondary', id: 'zur-admin', onclick: zurAdmin, text: 'Zur Übersicht' })
     ]));
 
-    if (ansicht === 'beide' || ansicht === 'hin') app.appendChild(abschnitt('hin'));
-    if (ansicht === 'beide' || ansicht === 'rueck') app.appendChild(abschnitt('rueck'));
+    if (darstellung === 'kind') {
+      app.appendChild(kinderAnsicht());
+    } else {
+      if (ansicht === 'beide' || ansicht === 'hin') app.appendChild(abschnitt('hin'));
+      if (ansicht === 'beide' || ansicht === 'rueck') app.appendChild(abschnitt('rueck'));
+    }
 
     if (fokus) {
       var el = document.getElementById(fokus);
@@ -518,10 +700,12 @@
       busy = false;
       if (quelle === 'eingabe' && merken) speichere(token);
       render();
+      renderSidebar();
     } catch (e) {
       busy = false;
       if (e.kind === 'ungueltig') {
         var war = quelle;
+        schliesseSidebar();
         token = null; quelle = null; rows = null;
         if (war === 'gespeichert') { vergiss(); zeigeLogin('Der gespeicherte Code gilt nicht mehr. Bitte gib den Code noch einmal ein.'); }
         else if (war === 'eingabe') zeigeLogin('Dieser Code ist nicht gültig. Bitte prüfe ihn und versuche es noch einmal.');
